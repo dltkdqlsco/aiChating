@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Chat</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f0f2f5;
+        }
+        #chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+        }
+        #header {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        #messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 2rem;
+        }
+        .message {
+            margin-bottom: 1rem;
+            display: flex;
+        }
+        .message.sent {
+            justify-content: flex-end;
+        }
+        .message.received {
+            justify-content: flex-start;
+        }
+        .message-bubble {
+            max-width: 70%;
+            padding: 0.75rem 1rem;
+            border-radius: 1.5rem;
+        }
+        .message.sent .message-bubble {
+            background-color: #3b82f6;
+            color: white;
+            border-bottom-right-radius: 0.5rem;
+        }
+        .message.received .message-bubble {
+            background-color: #e5e7eb;
+            color: #1f2937;
+            border-bottom-left-radius: 0.5rem;
+        }
+        .message-sender {
+            font-size: 0.8rem;
+            color: #6b7280;
+            margin-bottom: 0.25rem;
+            padding: 0 0.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="chat-container">
+        <div id="header" class="p-4 text-center">
+            <h1 class="text-2xl font-bold text-gray-800">☎ Room: <span id="room-id"></span></h1>
+        </div>
+
+        <div id="messages"></div>
+
+        <div class="p-4 bg-white border-t border-gray-200">
+            <div class="flex items-center">
+                <input type="text" id="messageInput" placeholder="메시지를 입력하세요..."
+                       class="flex-1 p-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button onclick="sendMessage()"
+                        class="ml-3 px-6 py-3 bg-blue-500 text-white rounded-full hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-400 font-semibold">
+                    ➤
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomId = urlParams.get('roomId');
+        const username = urlParams.get('username');
+
+        if (!roomId || !username) {
+            alert("잘못된 접근입니다. 채팅방을 다시 선택해주세요.");
+            window.location.href = '/rooms.html';
+        }
+
+        document.getElementById('room-id').textContent = roomId;
+
+        const ws = new WebSocket(`ws://localhost:8080/chat?roomId=${roomId}&username=${encodeURIComponent(username)}`);
+        const messagesDiv = document.getElementById('messages');
+        const messageInput = document.getElementById('messageInput');
+
+        ws.onopen = () => {
+            addSystemMessage("✅ 연결 성공! 채팅을 시작하세요.");
+        };
+
+        ws.onmessage = (event) => {
+            const message = JSON.parse(event.data);
+            addChatMessage(message);
+        };
+
+        ws.onclose = () => {
+            addSystemMessage("❌ 연결이 종료되었습니다.");
+        };
+
+        function sendMessage() {
+            if (messageInput.value.trim()) {
+                const message = {
+                    type: 'CHAT',
+                    sender: username,
+                    message: messageInput.value
+                };
+                ws.send(JSON.stringify(message));
+                messageInput.value = '';
+            }
+        }
+
+        function addChatMessage(msg) {
+            const messageElement = document.createElement('div');
+            const isSent = msg.sender === username;
+            messageElement.className = isSent ? 'message sent' : 'message received';
+
+            let senderHtml = '';
+            if (!isSent) {
+                senderHtml = `<div class="message-sender">${msg.sender}</div>`;
+            }
+
+            const messageBubble = document.createElement('div');
+            messageBubble.className = 'message-bubble';
+            messageBubble.textContent = msg.message;
+
+            messageElement.innerHTML = senderHtml;
+            messageElement.appendChild(messageBubble);
+
+            messagesDiv.appendChild(messageElement);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            messagesDiv.innerHTML += `<div class="text-center text-sm text-gray-500 my-4">${text}</div>`;
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.example.chat.handler;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -7,40 +8,67 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
 @Component
 public class ChatWebSocketHandler extends TextWebSocketHandler {
 
-    // 현재 연결된 세션들을 저장하는 맵
-    private final ConcurrentHashMap<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Set<WebSocketSession>> chatRooms = new ConcurrentHashMap<>();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-        // 연결이 성공하면 세션을 맵에 저장
-        sessions.put(session.getId(), session);
-        System.out.println("새로운 연결: " + session.getId());
+        Map<String, Object> attributes = session.getAttributes();
+        String roomId = (String) attributes.get("roomId");
+        String username = (String) attributes.get("username");
+
+        chatRooms.computeIfAbsent(roomId, key -> ConcurrentHashMap.newKeySet()).add(session);
+
+        Map<String, String> message = Map.of(
+                "type", "SYSTEM",
+                "message", username + "님이 입장했습니다."
+        );
+        broadcast(roomId, objectMapper.writeValueAsString(message));
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
-        String senderId = session.getId();
-        String payload = message.getPayload();
-        System.out.println("메시지 수신: " + payload + " from " + senderId);
-
-        // 모든 연결된 세션에 메시지 전송 (브로드캐스트)
-        // 1:1 채팅을 구현하려면 payload에서 수신자 정보를 추출하여 해당 세션에만 전송
-        for (WebSocketSession s : sessions.values()) {
-            if (s.isOpen()) {
-                s.sendMessage(new TextMessage(senderId + ": " + payload));
-            }
-        }
+        Map<String, Object> attributes = session.getAttributes();
+        String roomId = (String) attributes.get("roomId");
+        broadcast(roomId, message.getPayload());
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
-        // 연결이 종료되면 세션 맵에서 제거
-        sessions.remove(session.getId());
-        System.out.println("연결 종료: " + session.getId());
+        Map<String, Object> attributes = session.getAttributes();
+        String roomId = (String) attributes.get("roomId");
+        String username = (String) attributes.get("username");
+
+        Set<WebSocketSession> sessions = chatRooms.get(roomId);
+        if (sessions != null) {
+            sessions.remove(session);
+            if (sessions.isEmpty()) {
+                chatRooms.remove(roomId);
+            }
+        }
+
+        Map<String, String> message = Map.of(
+                "type", "SYSTEM",
+                "message", username + "님이 퇴장했습니다."
+        );
+        broadcast(roomId, objectMapper.writeValueAsString(message));
+    }
+
+    private void broadcast(String roomId, String message) throws IOException {
+        Set<WebSocketSession> sessions = chatRooms.get(roomId);
+        if (sessions != null) {
+            for (WebSocketSession session : sessions) {
+                if (session.isOpen()) {
+                    session.sendMessage(new TextMessage(message));
+                }
+            }
+        }
     }
 }
