@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Simple 1:1 Chat</title>
+</head>
+<body>
+    <h2>WebSocket 채팅 테스트</h2>
+    <div id="messages"></div>
+    <input type="text" id="messageInput" placeholder="메시지 입력">
+    <button onclick="sendMessage()">보내기</button>
+
+    <script>
+        // WebSocket 서버 주소 (기본 포트 8080)
+        const ws = new WebSocket("ws://localhost:8080/chat");
+        const messagesDiv = document.getElementById('messages');
+        const messageInput = document.getElementById('messageInput');
+
+        ws.onopen = () => {
+            console.log("웹소켓 연결 성공!");
+            messagesDiv.innerHTML += '<p style="color: green;"><b>연결 성공! 채팅을 시작하세요.</b></p>';
+        };
+
+        ws.onmessage = (event) => {
+            messagesDiv.innerHTML += '<p>' + event.data + '</p>';
+        };
+
+        ws.onclose = () => {
+            messagesDiv.innerHTML += '<p style="color: red;"><b>연결 종료.</b></p>';
+        };
+
+        function sendMessage() {
+            if (messageInput.value) {
+                ws.send(messageInput.value);
+                messageInput.value = '';
+            }
+        }
+
+        // Enter 키를 눌렀을 때 메시지 전송
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
